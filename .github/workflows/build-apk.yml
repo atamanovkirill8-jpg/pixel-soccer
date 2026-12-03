@@ -23,8 +23,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK
+        run: |
+          export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          mkdir -p "$ANDROID_HOME"
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install dependencies and init Capacitor
         run: |
@@ -35,19 +40,20 @@ jobs:
 
       - name: Set landscape orientation
         run: |
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          txt = open(p, "r", encoding="utf-8").read()
-          if "screenOrientation" not in txt:
-              txt = txt.replace("<activity", "<activity android:screenOrientation=\"landscape\"", 1)
-              open(p, "w", encoding="utf-8").write(txt)
-          '
+          python3 - << 'EOF'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text(encoding="utf-8")
+          if 'android:screenOrientation=' not in txt:
+              txt = txt.replace("<activity", '<activity android:screenOrientation="landscape"', 1)
+              p.write_text(txt, encoding="utf-8")
+          EOF
 
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
